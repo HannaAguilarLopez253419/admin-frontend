@@ -106,17 +106,12 @@ export default function StatsPage() {
   const chartRows = useMemo(() => {
     return publications.map((p, idx) => {
       const snap = snapshotsByPub[p.id];
-      const dwellSec = snap?.avg_dwell_time_sec ?? 0;
-      const bouncePct = snap?.bounce_rate_bp ? Math.round(snap.bounce_rate_bp / 100) : 0;
       return {
         id: p.id,
         title: p.title,
         color: CHART_COLORS[idx % CHART_COLORS.length],
         views: snap?.views_total ?? 0,
         unique: snap?.unique_visitors ?? 0,
-        dwellSec,
-        retentionMin: Number((dwellSec / 60).toFixed(1)),
-        bouncePct,
         stage: snap?.post_lifecycle_stage || '—',
         capturedAt: snap?.captured_at || null,
       };
@@ -128,21 +123,15 @@ export default function StatsPage() {
     [snapshotsByPub]
   );
 
-  const maxViews = useMemo(
-    () => Math.max(1, ...chartRows.map((r) => r.views)),
-    [chartRows]
-  );
-
-  const avgRetentionMin = useMemo(() => {
-    const withDwell = chartRows.filter((r) => r.dwellSec > 0);
-    if (withDwell.length === 0) return 0;
-    const sum = withDwell.reduce((acc, r) => acc + r.retentionMin, 0);
-    return Number((sum / withDwell.length).toFixed(1));
+  const avgViewsPerPost = useMemo(() => {
+    if (chartRows.length === 0) return 0;
+    const sum = chartRows.reduce((acc, r) => acc + r.views, 0);
+    return Number((sum / chartRows.length).toFixed(1));
   }, [chartRows]);
 
-  const maxRetention = useMemo(
-    () => Math.max(1, ...chartRows.map((r) => r.retentionMin), avgRetentionMin),
-    [chartRows, avgRetentionMin]
+  const maxViews = useMemo(
+    () => Math.max(1, ...chartRows.map((r) => r.views), avgViewsPerPost),
+    [chartRows, avgViewsPerPost]
   );
 
   const donutSlices = useMemo(() => {
@@ -219,8 +208,8 @@ export default function StatsPage() {
               <div className="kpi-value">{summary?.total_unique_visitors ?? 0}</div>
             </div>
             <div className="card">
-              <div className="kpi-label">Retención promedio</div>
-              <div className="kpi-value">{avgRetentionMin} min</div>
+              <div className="kpi-label">Promedio por entrada</div>
+              <div className="kpi-value">{avgViewsPerPost}</div>
             </div>
             <div className="card">
               <div className="kpi-label">Publicadas</div>
@@ -242,15 +231,15 @@ export default function StatsPage() {
             </section>
           ) : (
             <>
-              {/* Histograma de retención + Proporción de visitas */}
+              {/* Histograma de visitas + Proporción de visitas */}
               <section className="stats-charts-grid">
-                {/* Histograma vertical de retención */}
+                {/* Histograma vertical de visitas por entrada */}
                 <div className="card">
                   <h2 style={{ fontSize: 16, fontWeight: 700, marginBottom: 4 }}>
-                    Histograma de retención (minutos por usuario)
+                    Histograma de visitas por entrada
                   </h2>
                   <p style={{ fontSize: 12.5, color: 'var(--text-muted)', marginBottom: 14 }}>
-                    Tiempo promedio de lectura por entrada y línea de promedio general ({avgRetentionMin} min).
+                    Total de vistas por publicación y línea de promedio general ({avgViewsPerPost}).
                   </p>
 
                   {chartRows.length === 0 ? (
@@ -260,23 +249,22 @@ export default function StatsPage() {
                       {(() => {
                         const barW = 46;
                         const gap = 26;
-                        const padLeft = 40;
+                        const padLeft = 36;
                         const padTop = 22;
                         const chartH = 150;
                         const width = Math.max(360, padLeft + chartRows.length * (barW + gap) + 20);
-                        const avgY = padTop + chartH - (avgRetentionMin / maxRetention) * chartH;
+                        const avgY = padTop + chartH - (avgViewsPerPost / maxViews) * chartH;
 
                         return (
                           <svg
                             role="img"
-                            aria-label="Histograma de retención en minutos por entrada"
+                            aria-label="Histograma de visitas por entrada"
                             viewBox={`0 0 ${width} 225`}
                             style={{ width: '100%', minWidth: 320, height: 'auto' }}
                           >
-                            {/* Líneas guía horizontales */}
                             {[0, 0.5, 1].map((ratio) => {
                               const y = padTop + chartH - ratio * chartH;
-                              const val = (maxRetention * ratio).toFixed(1);
+                              const val = Math.round(maxViews * ratio);
                               return (
                                 <g key={ratio}>
                                   <line
@@ -288,32 +276,28 @@ export default function StatsPage() {
                                     strokeDasharray={ratio === 0 ? undefined : '3 3'}
                                   />
                                   <text x="4" y={y + 4} fontSize="10.5" fill="var(--text-muted)">
-                                    {val}m
+                                    {val}
                                   </text>
                                 </g>
                               );
                             })}
 
-                            {/* Línea promedio */}
-                            {avgRetentionMin > 0 && (
-                              <g>
-                                <line
-                                  x1={padLeft}
-                                  y1={avgY}
-                                  x2={width - 12}
-                                  y2={avgY}
-                                  stroke="#f97316"
-                                  strokeWidth="1.5"
-                                  strokeDasharray="5 4"
-                                />
-                              </g>
+                            {avgViewsPerPost > 0 && (
+                              <line
+                                x1={padLeft}
+                                y1={avgY}
+                                x2={width - 12}
+                                y2={avgY}
+                                stroke="#f97316"
+                                strokeWidth="1.5"
+                                strokeDasharray="5 4"
+                              />
                             )}
 
-                            {/* Barras del histograma */}
                             {chartRows.map((row, idx) => {
                               const x = padLeft + 14 + idx * (barW + gap);
-                              const h = row.retentionMin > 0
-                                ? Math.max(8, Math.round((row.retentionMin / maxRetention) * chartH))
+                              const h = row.views > 0
+                                ? Math.max(8, Math.round((row.views / maxViews) * chartH))
                                 : 4;
                               const y = padTop + chartH - h;
                               const shortTitle =
@@ -327,7 +311,7 @@ export default function StatsPage() {
                                     width={barW}
                                     height={h}
                                     rx="8"
-                                    fill={row.retentionMin > 0 ? row.color : 'var(--border)'}
+                                    fill={row.views > 0 ? row.color : 'var(--border)'}
                                   />
                                   <text
                                     x={x + barW / 2}
@@ -337,7 +321,7 @@ export default function StatsPage() {
                                     fontWeight="600"
                                     fill="currentColor"
                                   >
-                                    {row.retentionMin}m
+                                    {row.views}
                                   </text>
                                   <text
                                     x={x + barW / 2}
@@ -425,22 +409,22 @@ export default function StatsPage() {
                 </div>
               </section>
 
-              {/* Vistas totales vs detalle */}
+              {/* Visitantes únicos por entrada + Tabla */}
               <section className="card">
                 <h2 style={{ fontSize: 17, fontWeight: 700, marginBottom: 14 }}>
-                  Vistas por entrada
+                  Visitantes únicos por entrada
                 </h2>
 
                 <div style={{ overflowX: 'auto', marginBottom: 20 }}>
                   <svg
                     role="img"
-                    aria-label="Gráfica de barras de vistas por entrada"
+                    aria-label="Gráfica de barras de visitantes únicos por entrada"
                     viewBox={`0 0 680 ${Math.max(120, chartRows.length * 42 + 20)}`}
                     style={{ width: '100%', minWidth: 420, height: 'auto' }}
                   >
                     {chartRows.map((row, idx) => {
                       const y = 14 + idx * 42;
-                      const barWidth = Math.round((row.views / maxViews) * 380);
+                      const barWidth = Math.round((row.unique / maxViews) * 380);
                       const label =
                         row.title.length > 26 ? `${row.title.slice(0, 26)}…` : row.title;
                       return (
@@ -480,7 +464,7 @@ export default function StatsPage() {
                             fill="currentColor"
                             style={{ fontWeight: 600 }}
                           >
-                            {row.views}
+                            {row.unique}
                           </text>
                         </g>
                       );
@@ -496,8 +480,6 @@ export default function StatsPage() {
                         <th>Entrada</th>
                         <th>Vistas</th>
                         <th>Visitantes únicos</th>
-                        <th>Retención</th>
-                        <th>Rebote</th>
                         <th>Ciclo</th>
                         <th>Última captura</th>
                       </tr>
@@ -508,8 +490,6 @@ export default function StatsPage() {
                           <td style={{ fontWeight: 600 }}>{row.title}</td>
                           <td>{row.views}</td>
                           <td>{row.unique}</td>
-                          <td>{row.retentionMin} min</td>
-                          <td>{row.bouncePct}%</td>
                           <td>
                             <span className="chip chip-purple">{row.stage}</span>
                           </td>
