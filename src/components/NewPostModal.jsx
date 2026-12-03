@@ -4,12 +4,26 @@ import { api } from '../api/client';
 import { TEMPLATES, slugify, validateSlug } from '../constants/templates';
 import { useAuth } from '../context/AuthContext';
 
-export default function NewPostModal({ sites, onClose, onCreated }) {
+export default function NewPostModal({ sites, onClose, onCreated, initialTemplateId = '', defaultSiteType = 'DEV_BLOG' }) {
   const { user } = useAuth();
   const navigate = useNavigate();
 
-  const [siteId, setSiteId] = useState(sites[0]?.id || '');
-  const selectedSite = useMemo(() => sites.find((s) => s.id === siteId) || sites[0], [sites, siteId]);
+  const targetSites = useMemo(() => {
+    const filtered = sites.filter((s) => s.site_type === defaultSiteType);
+    return filtered.length > 0 ? filtered : sites;
+  }, [sites, defaultSiteType]);
+
+  const [siteId, setSiteId] = useState(targetSites[0]?.id || '');
+  const selectedSite = useMemo(
+    () => targetSites.find((s) => s.id === siteId) || targetSites[0],
+    [targetSites, siteId]
+  );
+
+  useEffect(() => {
+    if (targetSites.length > 0 && !targetSites.some((s) => s.id === siteId)) {
+      setSiteId(targetSites[0].id);
+    }
+  }, [targetSites, siteId]);
 
   const availableTemplates = useMemo(() => {
     if (!selectedSite) return TEMPLATES;
@@ -18,7 +32,9 @@ export default function NewPostModal({ sites, onClose, onCreated }) {
     );
   }, [selectedSite]);
 
-  const [templateId, setTemplateId] = useState(() => availableTemplates[0]?.id || 'en-blanco');
+  const [templateId, setTemplateId] = useState(
+    () => initialTemplateId || availableTemplates[0]?.id || 'en-blanco'
+  );
   const [title, setTitle] = useState('');
   const [slug, setSlug] = useState('');
   const [slugTouched, setSlugTouched] = useState(false);
@@ -61,6 +77,13 @@ export default function NewPostModal({ sites, onClose, onCreated }) {
     }
 
     const tpl = availableTemplates.find((t) => t.id === templateId) || TEMPLATES[3];
+    let preferredTheme = tpl.theme || 'cosmo';
+    try {
+      const savedTheme = localStorage.getItem('cms_default_theme');
+      if (savedTheme) preferredTheme = savedTheme;
+    } catch {
+      // Ignorar
+    }
     setSubmitting(true);
     setError('');
     try {
@@ -73,7 +96,7 @@ export default function NewPostModal({ sites, onClose, onCreated }) {
         frozen_template: tpl.frozen_template || {},
         canvas_blocks: tpl.blocks.map((b, idx) => ({ ...b, order_index: idx })),
         metadata_values: {
-          theme: tpl.theme || 'cosmo',
+          theme: preferredTheme,
           toc: Boolean(tpl.toc),
           author: user?.full_name || 'Hanna Aguilar',
         },
@@ -102,21 +125,37 @@ export default function NewPostModal({ sites, onClose, onCreated }) {
         )}
 
         <form onSubmit={handleSubmit}>
-          <div className="field">
-            <label htmlFor="new-post-site">Sitio destino</label>
-            <select
-              id="new-post-site"
-              value={siteId}
-              onChange={(e) => setSiteId(e.target.value)}
-              required
+          {targetSites.length > 1 ? (
+            <div className="field">
+              <label htmlFor="new-post-site">Sitio destino</label>
+              <select
+                id="new-post-site"
+                value={siteId}
+                onChange={(e) => setSiteId(e.target.value)}
+                required
+              >
+                {targetSites.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name} ({s.site_type === 'LANDING_PAGE' ? 'Landing' : 'Blog'})
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : selectedSite ? (
+            <div
+              style={{
+                marginBottom: 14,
+                padding: '8px 12px',
+                borderRadius: 12,
+                background: 'var(--surface-subtle)',
+                border: '1px solid var(--border)',
+                fontSize: 13,
+                color: 'var(--text-muted)',
+              }}
             >
-              {sites.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name} ({s.site_type === 'LANDING_PAGE' ? 'Landing' : 'Blog'})
-                </option>
-              ))}
-            </select>
-          </div>
+              Destino: <strong style={{ color: 'var(--text)' }}>{selectedSite.name}</strong>
+            </div>
+          ) : null}
 
           <div className="field">
             <label htmlFor="new-post-template">Plantilla inicial</label>

@@ -1,6 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api/client';
 
+const CHART_COLORS = ['#3b82f6', '#7c6cf6', '#10b981', '#f97316', '#ec4899', '#06b6d4'];
+
+function polarToCartesian(cx, cy, r, angleDeg) {
+  const rad = ((angleDeg - 90) * Math.PI) / 180;
+  return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+}
+
+function describeArc(cx, cy, r, startAngle, endAngle) {
+  const start = polarToCartesian(cx, cy, r, endAngle);
+  const end = polarToCartesian(cx, cy, r, startAngle);
+  const largeArc = endAngle - startAngle <= 180 ? '0' : '1';
+  return `M ${start.x} ${start.y} A ${r} ${r} 0 ${largeArc} 0 ${end.x} ${end.y}`;
+}
+
 export default function StatsPage() {
   const [sites, setSites] = useState([]);
   const [selectedSiteId, setSelectedSiteId] = useState('');
@@ -26,7 +40,7 @@ export default function StatsPage() {
       setSummary(sumData);
       setPublications(pubsData);
 
-      const results = { ...snapshotsByPub };
+      const results = {};
       const uniqueErrors = new Set();
       const targetPubs = forceRefresh
         ? pubsData.filter((p) => p.status === 'PUBLISHED')
@@ -43,11 +57,10 @@ export default function StatsPage() {
           if (err?.message) uniqueErrors.add(err.message);
         }
       }
-      setSnapshotsByPub(results);
+      setSnapshotsByPub((prev) => (forceRefresh ? { ...prev, ...results } : results));
       if (forceRefresh && uniqueErrors.size > 0) {
         setError(Array.from(uniqueErrors).join(' · '));
       } else if (forceRefresh) {
-        // Reconsultar summary tras actualizar snapshots en BD
         const updatedSummary = await api.getSiteMetricsSummary(siteId);
         setSummary(updatedSummary);
       }
@@ -66,9 +79,10 @@ export default function StatsPage() {
       .then((list) => {
         if (!active) return;
         setSites(list);
-        if (list.length > 0) {
-          setSelectedSiteId(list[0].id);
-          loadSiteStats(list[0].id, false);
+        const preferred = list.find((s) => s.site_type === 'DEV_BLOG') || list[0];
+        if (preferred) {
+          setSelectedSiteId(preferred.id);
+          loadSiteStats(preferred.id, false);
         } else {
           setLoading(false);
         }
@@ -90,13 +104,19 @@ export default function StatsPage() {
   };
 
   const chartRows = useMemo(() => {
-    return publications.map((p) => {
+    return publications.map((p, idx) => {
       const snap = snapshotsByPub[p.id];
+      const dwellSec = snap?.avg_dwell_time_sec ?? 0;
+      const bouncePct = snap?.bounce_rate_bp ? Math.round(snap.bounce_rate_bp / 100) : 0;
       return {
         id: p.id,
         title: p.title,
+        color: CHART_COLORS[idx % CHART_COLORS.length],
         views: snap?.views_total ?? 0,
         unique: snap?.unique_visitors ?? 0,
+        dwellSec,
+        retentionMin: Number((dwellSec / 60).toFixed(1)),
+        bouncePct,
         stage: snap?.post_lifecycle_stage || '—',
         capturedAt: snap?.captured_at || null,
       };
@@ -112,6 +132,39 @@ export default function StatsPage() {
     () => Math.max(1, ...chartRows.map((r) => r.views)),
     [chartRows]
   );
+
+  const avgRetentionMin = useMemo(() => {
+    const withDwell = chartRows.filter((r) => r.dwellSec > 0);
+    if (withDwell.length === 0) return 0;
+    const sum = withDwell.reduce((acc, r) => acc + r.retentionMin, 0);
+    return Number((sum / withDwell.length).toFixed(1));
+  }, [chartRows]);
+
+  const maxRetention = useMemo(
+    () => Math.max(1, ...chartRows.map((r) => r.retentionMin), avgRetentionMin),
+    [chartRows, avgRetentionMin]
+  );
+
+  const donutSlices = useMemo(() => {
+    const positive = chartRows.filter((r) => r.views > 0);
+    const total = positive.reduce((acc, r) => acc + r.views, 0);
+    if (total === 0) return { total: 0, slices: [] };
+    let cursor = 0;
+    const slices = positive.map((row) => {
+      const pct = (row.views / total) * 100;
+      const sweep = (row.views / total) * 359.99;
+      const startAngle = cursor;
+      const endAngle = cursor + sweep;
+      cursor = endAngle;
+      return {
+        ...row,
+        pct: Math.round(pct),
+        startAngle,
+        endAngle,
+      };
+    });
+    return { total, slices };
+  }, [chartRows]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
@@ -158,35 +211,226 @@ export default function StatsPage() {
         <>
           <section className="kpi-grid" aria-label="Resumen del sitio">
             <div className="card">
-              <div className="kpi-label">Entradas totales</div>
-              <div className="kpi-value">{summary?.total_publications ?? 0}</div>
-            </div>
-            <div className="card">
-              <div className="kpi-label">Publicadas</div>
-              <div className="kpi-value">{summary?.published_publications ?? 0}</div>
-            </div>
-            <div className="card">
-              <div className="kpi-label">Vistas totales</div>
+              <div className="kpi-label">Número de visitas</div>
               <div className="kpi-value">{summary?.total_views ?? 0}</div>
             </div>
             <div className="card">
               <div className="kpi-label">Visitantes únicos</div>
               <div className="kpi-value">{summary?.total_unique_visitors ?? 0}</div>
             </div>
+            <div className="card">
+              <div className="kpi-label">Retención promedio</div>
+              <div className="kpi-value">{avgRetentionMin} min</div>
+            </div>
+            <div className="card">
+              <div className="kpi-label">Publicadas</div>
+              <div className="kpi-value">
+                {summary?.published_publications ?? 0}
+                <span style={{ fontSize: 14, fontWeight: 500, color: 'var(--text-muted)' }}>
+                  {' '}
+                  / {summary?.total_publications ?? 0}
+                </span>
+              </div>
+            </div>
           </section>
 
-          <section className="card">
-            <h2 style={{ fontSize: 17, fontWeight: 700, marginBottom: 14 }}>
-              Vistas por entrada
-            </h2>
-
-            {!hasSnapshots ? (
+          {!hasSnapshots ? (
+            <section className="card">
               <div className="empty-state">
-                Aún no hay visitas registradas. Las métricas aparecen cuando el sitio publicado tiene el beacon instalado y ha recibido visitas, o al pulsar &quot;Actualizar métricas&quot;.
+                Aún no hay visitas registradas. Las gráficas aparecen cuando los artículos publicados reciben visitas y pulsas &quot;Actualizar métricas&quot;.
               </div>
-            ) : (
-              <>
-                {/* Gráfica de barras SVG puro */}
+            </section>
+          ) : (
+            <>
+              {/* Histograma de retención + Proporción de visitas */}
+              <section className="stats-charts-grid">
+                {/* Histograma vertical de retención */}
+                <div className="card">
+                  <h2 style={{ fontSize: 16, fontWeight: 700, marginBottom: 4 }}>
+                    Histograma de retención (minutos por usuario)
+                  </h2>
+                  <p style={{ fontSize: 12.5, color: 'var(--text-muted)', marginBottom: 14 }}>
+                    Tiempo promedio de lectura por entrada y línea de promedio general ({avgRetentionMin} min).
+                  </p>
+
+                  {chartRows.length === 0 ? (
+                    <div className="empty-state">Sin entradas en este sitio.</div>
+                  ) : (
+                    <div style={{ overflowX: 'auto' }}>
+                      {(() => {
+                        const barW = 46;
+                        const gap = 26;
+                        const padLeft = 40;
+                        const padTop = 22;
+                        const chartH = 150;
+                        const width = Math.max(360, padLeft + chartRows.length * (barW + gap) + 20);
+                        const avgY = padTop + chartH - (avgRetentionMin / maxRetention) * chartH;
+
+                        return (
+                          <svg
+                            role="img"
+                            aria-label="Histograma de retención en minutos por entrada"
+                            viewBox={`0 0 ${width} 225`}
+                            style={{ width: '100%', minWidth: 320, height: 'auto' }}
+                          >
+                            {/* Líneas guía horizontales */}
+                            {[0, 0.5, 1].map((ratio) => {
+                              const y = padTop + chartH - ratio * chartH;
+                              const val = (maxRetention * ratio).toFixed(1);
+                              return (
+                                <g key={ratio}>
+                                  <line
+                                    x1={padLeft}
+                                    y1={y}
+                                    x2={width - 12}
+                                    y2={y}
+                                    stroke="var(--border)"
+                                    strokeDasharray={ratio === 0 ? undefined : '3 3'}
+                                  />
+                                  <text x="4" y={y + 4} fontSize="10.5" fill="var(--text-muted)">
+                                    {val}m
+                                  </text>
+                                </g>
+                              );
+                            })}
+
+                            {/* Línea promedio */}
+                            {avgRetentionMin > 0 && (
+                              <g>
+                                <line
+                                  x1={padLeft}
+                                  y1={avgY}
+                                  x2={width - 12}
+                                  y2={avgY}
+                                  stroke="#f97316"
+                                  strokeWidth="1.5"
+                                  strokeDasharray="5 4"
+                                />
+                              </g>
+                            )}
+
+                            {/* Barras del histograma */}
+                            {chartRows.map((row, idx) => {
+                              const x = padLeft + 14 + idx * (barW + gap);
+                              const h = row.retentionMin > 0
+                                ? Math.max(8, Math.round((row.retentionMin / maxRetention) * chartH))
+                                : 4;
+                              const y = padTop + chartH - h;
+                              const shortTitle =
+                                row.title.length > 10 ? `${row.title.slice(0, 10)}…` : row.title;
+
+                              return (
+                                <g key={row.id}>
+                                  <rect
+                                    x={x}
+                                    y={y}
+                                    width={barW}
+                                    height={h}
+                                    rx="8"
+                                    fill={row.retentionMin > 0 ? row.color : 'var(--border)'}
+                                  />
+                                  <text
+                                    x={x + barW / 2}
+                                    y={y - 6}
+                                    textAnchor="middle"
+                                    fontSize="11"
+                                    fontWeight="600"
+                                    fill="currentColor"
+                                  >
+                                    {row.retentionMin}m
+                                  </text>
+                                  <text
+                                    x={x + barW / 2}
+                                    y={padTop + chartH + 18}
+                                    textAnchor="middle"
+                                    fontSize="11"
+                                    fill="var(--text-muted)"
+                                  >
+                                    {shortTitle}
+                                  </text>
+                                </g>
+                              );
+                            })}
+                          </svg>
+                        );
+                      })()}
+                    </div>
+                  )}
+                </div>
+
+                {/* Proporción de visitas por entrada */}
+                <div className="card">
+                  <h2 style={{ fontSize: 16, fontWeight: 700, marginBottom: 4 }}>
+                    Proporción de visitas por entrada
+                  </h2>
+                  <p style={{ fontSize: 12.5, color: 'var(--text-muted)', marginBottom: 14 }}>
+                    Distribución del tráfico entre tus publicaciones.
+                  </p>
+
+                  {donutSlices.total === 0 ? (
+                    <div className="empty-state">Aún no hay visitas para calcular proporción.</div>
+                  ) : (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 18, flexWrap: 'wrap' }}>
+                      <svg
+                        role="img"
+                        aria-label="Gráfica circular de proporción de visitas"
+                        viewBox="0 0 180 180"
+                        style={{ width: 160, height: 160, flexShrink: 0 }}
+                      >
+                        {donutSlices.slices.length === 1 ? (
+                          <circle
+                            cx="90"
+                            cy="90"
+                            r="62"
+                            fill="none"
+                            stroke={donutSlices.slices[0].color}
+                            strokeWidth="28"
+                          />
+                        ) : (
+                          donutSlices.slices.map((s) => (
+                            <path
+                              key={s.id}
+                              d={describeArc(90, 90, 62, s.startAngle, s.endAngle)}
+                              fill="none"
+                              stroke={s.color}
+                              strokeWidth="28"
+                            />
+                          ))
+                        )}
+                        <text x="90" y="86" textAnchor="middle" fontSize="18" fontWeight="700" fill="currentColor">
+                          {donutSlices.total}
+                        </text>
+                        <text x="90" y="104" textAnchor="middle" fontSize="11" fill="var(--text-muted)">
+                          visitas
+                        </text>
+                      </svg>
+
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1, minWidth: 160 }}>
+                        {donutSlices.slices.map((s) => (
+                          <div key={s.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 13 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                              <span style={{ width: 10, height: 10, borderRadius: '50%', background: s.color, flexShrink: 0 }} />
+                              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                {s.title}
+                              </span>
+                            </div>
+                            <strong style={{ flexShrink: 0 }}>
+                              {s.views} ({s.pct}%)
+                            </strong>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </section>
+
+              {/* Vistas totales vs detalle */}
+              <section className="card">
+                <h2 style={{ fontSize: 17, fontWeight: 700, marginBottom: 14 }}>
+                  Vistas por entrada
+                </h2>
+
                 <div style={{ overflowX: 'auto', marginBottom: 20 }}>
                   <svg
                     role="img"
@@ -226,7 +470,7 @@ export default function StatsPage() {
                               width={Math.max(8, barWidth)}
                               height="20"
                               rx="10"
-                              fill="var(--primary)"
+                              fill={row.color}
                             />
                           )}
                           <text
@@ -252,6 +496,8 @@ export default function StatsPage() {
                         <th>Entrada</th>
                         <th>Vistas</th>
                         <th>Visitantes únicos</th>
+                        <th>Retención</th>
+                        <th>Rebote</th>
                         <th>Ciclo</th>
                         <th>Última captura</th>
                       </tr>
@@ -262,6 +508,8 @@ export default function StatsPage() {
                           <td style={{ fontWeight: 600 }}>{row.title}</td>
                           <td>{row.views}</td>
                           <td>{row.unique}</td>
+                          <td>{row.retentionMin} min</td>
+                          <td>{row.bouncePct}%</td>
                           <td>
                             <span className="chip chip-purple">{row.stage}</span>
                           </td>
@@ -273,9 +521,9 @@ export default function StatsPage() {
                     </tbody>
                   </table>
                 </div>
-              </>
-            )}
-          </section>
+              </section>
+            </>
+          )}
         </>
       )}
     </div>

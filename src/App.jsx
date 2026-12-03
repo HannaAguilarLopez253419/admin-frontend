@@ -6,6 +6,7 @@ import { UnsavedProvider } from './context/UnsavedContext';
 import DashboardPage from './pages/DashboardPage';
 import EditorPage from './pages/EditorPage';
 import LoginPage from './pages/LoginPage';
+import LandingPage from './pages/LandingPage';
 import MediaPage from './pages/MediaPage';
 import PostsPage from './pages/PostsPage';
 import StatsPage from './pages/StatsPage';
@@ -49,6 +50,7 @@ export default function App() {
             <Route path="/" element={<DashboardPage />} />
             <Route path="/entradas" element={<PostsPage />} />
             <Route path="/entradas/:id" element={<EditorPage />} />
+            <Route path="/landing" element={<LandingPage />} />
             <Route path="/plantillas" element={<TemplatesPage />} />
             <Route path="/estadisticas" element={<StatsPage />} />
             <Route path="/medios" element={<MediaPage />} />

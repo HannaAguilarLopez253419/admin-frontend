@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   IconDashboard,
+  IconGlobe,
   IconLogout,
   IconMedia,
   IconMoon,
@@ -16,6 +17,7 @@ import { useUnsaved } from '../context/UnsavedContext';
 const NAV_ITEMS = [
   { to: '/', label: 'Dashboard', icon: IconDashboard, end: true },
   { to: '/entradas', label: 'Entradas', icon: IconPosts },
+  { to: '/landing', label: 'Mi Landing', icon: IconGlobe },
   { to: '/plantillas', label: 'Plantillas', icon: IconTemplates },
   { to: '/estadisticas', label: 'Estadísticas', icon: IconStats },
   { to: '/medios', label: 'Medios', icon: IconMedia },
@@ -66,6 +68,9 @@ export default function Layout() {
     }
     if (p.startsWith('/entradas')) {
       return { title: 'Entradas', subtitle: 'Crea, edita, publica o despublica contenido.' };
+    }
+    if (p.startsWith('/landing')) {
+      return { title: 'Mi Landing', subtitle: 'Actualiza la información de tu landing sin mezclarla con el blog.' };
     }
     if (p.startsWith('/plantillas')) {
       return { title: 'Plantillas', subtitle: 'Estructuras predefinidas para tus entradas.' };

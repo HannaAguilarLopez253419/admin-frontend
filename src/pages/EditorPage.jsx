@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api/client';
 import EntryPreview from '../components/EntryPreview';
@@ -42,6 +42,7 @@ export default function EditorPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { setIsDirty, confirmIfDirty } = useUnsaved();
+  const editorPaneRef = useRef(null);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -268,6 +269,14 @@ export default function EditorPage() {
       newBlock = { _key: nextKey(), block_type: 'PARAGRAPH', content_payload: { text: '' } };
     }
     setBlocks((prev) => [...prev, newBlock].map((b, i) => ({ ...b, order_index: i })));
+    requestAnimationFrame(() => {
+      if (editorPaneRef.current) {
+        editorPaneRef.current.scrollTo({
+          top: editorPaneRef.current.scrollHeight,
+          behavior: 'smooth',
+        });
+      }
+    });
   };
 
   const updateBlockPayload = (key, patch) => {
@@ -396,7 +405,7 @@ export default function EditorPage() {
         <div className={viewMode === 'split' ? 'editor-split' : ''}>
           {/* Columna Edición */}
           {viewMode !== 'preview' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div ref={editorPaneRef} className="editor-pane-scroll" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               {/* Portada */}
               <div className="card">
                 <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 10 }}>Portada</div>
@@ -667,18 +676,20 @@ export default function EditorPage() {
 
           {/* Columna Vista Previa */}
           {viewMode !== 'edit' && (
-            <EntryPreview
-              title={title}
-              summary={summary}
-              coverImage={coverImage}
-              category={category}
-              author={author}
-              tags={tags}
-              toc={toc}
-              publishedAt={publishedAt}
-              blocks={blocks}
-              previewUrlMap={previewUrlMap}
-            />
+            <div className="preview-pane-scroll">
+              <EntryPreview
+                title={title}
+                summary={summary}
+                coverImage={coverImage}
+                category={category}
+                author={author}
+                tags={tags}
+                toc={toc}
+                publishedAt={publishedAt}
+                blocks={blocks}
+                previewUrlMap={previewUrlMap}
+              />
+            </div>
           )}
         </div>
 
