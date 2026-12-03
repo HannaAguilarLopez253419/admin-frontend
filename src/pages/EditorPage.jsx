@@ -4,7 +4,7 @@ import { api } from '../api/client';
 import EntryPreview from '../components/EntryPreview';
 import { IconExternal } from '../components/Icons';
 import ImagePickerModal from '../components/ImagePickerModal';
-import { QUARTO_THEMES, validateSlug } from '../constants/templates';
+import { validateSlug } from '../constants/templates';
 import { useUnsaved } from '../context/UnsavedContext';
 
 const STATUS_LABELS = {
@@ -832,24 +832,6 @@ export default function EditorPage() {
 
             {asideTab === 'apariencia' && (
               <div>
-                <div className="field">
-                  <label htmlFor="cfg-theme">Tema (Quarto)</label>
-                  <select
-                    id="cfg-theme"
-                    value={theme}
-                    onChange={(e) => {
-                      markDirty();
-                      setTheme(e.target.value);
-                    }}
-                  >
-                    {QUARTO_THEMES.map((th) => (
-                      <option key={th} value={th}>
-                        {th}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
                 <div className="field" style={{ marginBottom: 0 }}>
                   <label htmlFor="cfg-toc">Mostrar índice (tabla de contenido)</label>
                   <select

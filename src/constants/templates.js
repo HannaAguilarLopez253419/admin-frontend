@@ -42,7 +42,14 @@ export const BLOG_FROZEN_TEMPLATE = {
   },
 };
 
-export const QUARTO_THEMES = ['cosmo', 'darkly', 'flatly', 'journal', 'litera', 'solar'];
+export const DESIGN_STYLES = [
+  { id: 'lavanda', label: 'Lavanda clásico', desc: 'Tonos morados del blog', bg: '#cdbcf0', accent: '#7c5cf0' },
+  { id: 'oceano', label: 'Azul técnico', desc: 'Fresco para tutoriales', bg: '#bfdbfe', accent: '#2563eb' },
+  { id: 'editorial', label: 'Editorial cálido', desc: 'Ámbar y lectura suave', bg: '#fde68a', accent: '#d97706' },
+  { id: 'nocturno', label: 'Nocturno', desc: 'Fondo oscuro elegante', bg: '#1b192b', accent: '#a78bfa' },
+];
+
+export const QUARTO_THEMES = DESIGN_STYLES.map((d) => d.id);
 
 export const TEMPLATES = [
   {
@@ -51,7 +58,7 @@ export const TEMPLATES = [
     description: 'Estructura editorial completa para artículos y ensayos del blog.',
     targetType: 'DEV_BLOG',
     targetLabel: 'Solo blog',
-    theme: 'cosmo',
+    theme: 'lavanda',
     toc: true,
     frozen_template: BLOG_FROZEN_TEMPLATE,
     blocks: [
@@ -68,7 +75,7 @@ export const TEMPLATES = [
     description: 'Guía paso a paso con bloques de código listos para documentación técnica.',
     targetType: 'DEV_BLOG',
     targetLabel: 'Solo blog',
-    theme: 'flatly',
+    theme: 'oceano',
     toc: true,
     frozen_template: BLOG_FROZEN_TEMPLATE,
     blocks: [
@@ -86,7 +93,7 @@ export const TEMPLATES = [
     description: 'Bloque visual con encabezado, texto descriptivo e imagen para la landing.',
     targetType: 'LANDING_PAGE',
     targetLabel: 'Solo landing',
-    theme: 'cosmo',
+    theme: 'lavanda',
     toc: false,
     frozen_template: {},
     blocks: [
@@ -101,7 +108,7 @@ export const TEMPLATES = [
     description: 'Lienzo vacío para construir cualquier estructura desde cero.',
     targetType: 'BOTH',
     targetLabel: 'Blog y landing',
-    theme: 'cosmo',
+    theme: 'lavanda',
     toc: false,
     frozen_template: {},
     blocks: [],

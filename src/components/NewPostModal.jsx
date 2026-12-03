@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
-import { TEMPLATES, slugify, validateSlug } from '../constants/templates';
+import { DESIGN_STYLES, TEMPLATES, slugify, validateSlug } from '../constants/templates';
 import { useAuth } from '../context/AuthContext';
 
 export default function NewPostModal({ sites, onClose, onCreated, initialTemplateId = '', defaultSiteType = 'DEV_BLOG' }) {
@@ -77,10 +77,12 @@ export default function NewPostModal({ sites, onClose, onCreated, initialTemplat
     }
 
     const tpl = availableTemplates.find((t) => t.id === templateId) || TEMPLATES[3];
-    let preferredTheme = tpl.theme || 'cosmo';
+    let preferredTheme = tpl.theme || 'lavanda';
     try {
       const savedTheme = localStorage.getItem('cms_default_theme');
-      if (savedTheme) preferredTheme = savedTheme;
+      if (savedTheme && DESIGN_STYLES.some((d) => d.id === savedTheme)) {
+        preferredTheme = savedTheme;
+      }
     } catch {
       // Ignorar
     }

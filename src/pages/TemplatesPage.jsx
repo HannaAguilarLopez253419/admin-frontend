@@ -2,24 +2,16 @@ import React, { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import { IconPlus } from '../components/Icons';
 import NewPostModal from '../components/NewPostModal';
-import { QUARTO_THEMES, TEMPLATES } from '../constants/templates';
-
-const THEME_META = {
-  cosmo: { label: 'Cosmo', desc: 'Limpio y moderno', color: '#3b82f6' },
-  flatly: { label: 'Flatly', desc: 'Plano y técnico', color: '#18bc9c' },
-  darkly: { label: 'Darkly', desc: 'Oscuro elegante', color: '#375a7f' },
-  journal: { label: 'Journal', desc: 'Editorial clásico', color: '#eb6864' },
-  litera: { label: 'Litera', desc: 'Lectura minimalista', color: '#4582ec' },
-  solar: { label: 'Solar', desc: 'Cálido y contrastado', color: '#b58900' },
-};
+import { DESIGN_STYLES, TEMPLATES } from '../constants/templates';
 
 export default function TemplatesPage() {
   const [sites, setSites] = useState([]);
   const [selectedTheme, setSelectedTheme] = useState(() => {
     try {
-      return localStorage.getItem('cms_default_theme') || 'cosmo';
+      const saved = localStorage.getItem('cms_default_theme') || 'lavanda';
+      return DESIGN_STYLES.some((d) => d.id === saved) ? saved : 'lavanda';
     } catch {
-      return 'cosmo';
+      return 'lavanda';
     }
   });
   const [modalTemplateId, setModalTemplateId] = useState('');
@@ -38,57 +30,58 @@ export default function TemplatesPage() {
   };
 
   const blogTemplates = TEMPLATES.filter((t) => t.targetType !== 'LANDING_PAGE');
+  const activeStyle = DESIGN_STYLES.find((d) => d.id === selectedTheme) || DESIGN_STYLES[0];
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      {/* Selector de diseño / tema Quarto predeterminado */}
+      {/* Selector de estilo visual real para los artículos publicados */}
       <section className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
           <div>
             <h2 style={{ fontSize: 17, fontWeight: 700, marginBottom: 4 }}>
-              Diseño predeterminado para nuevas entradas
+              Estilo visual para nuevas entradas
             </h2>
             <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-              Elige el tema Quarto que se aplicará automáticamente al crear nuevos artículos en tu blog.
+              Cambia los colores y el aspecto real del artículo cuando se publica en tu blog.
             </p>
           </div>
-          <span className="chip chip-purple">Activo: {THEME_META[selectedTheme]?.label || selectedTheme}</span>
+          <span className="chip chip-purple">Activo: {activeStyle.label}</span>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
-          {QUARTO_THEMES.map((key) => {
-            const meta = THEME_META[key] || { label: key, desc: '', color: '#7c6cf6' };
-            const active = selectedTheme === key;
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 12 }}>
+          {DESIGN_STYLES.map((style) => {
+            const active = selectedTheme === style.id;
             return (
               <button
-                key={key}
+                key={style.id}
                 type="button"
-                onClick={() => handleSelectTheme(key)}
+                onClick={() => handleSelectTheme(style.id)}
                 style={{
                   textAlign: 'left',
-                  padding: '12px 14px',
+                  padding: '14px',
                   borderRadius: 14,
-                  border: active ? '2px solid var(--primary)' : '1px solid var(--border)',
+                  border: active ? `2px solid ${style.accent}` : '1px solid var(--border)',
                   background: active ? 'var(--primary-soft)' : 'var(--surface-subtle)',
                   cursor: 'pointer',
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: 6,
+                  gap: 8,
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <span
                     style={{
-                      width: 12,
-                      height: 12,
-                      borderRadius: '50%',
-                      background: meta.color,
+                      width: 24,
+                      height: 16,
+                      borderRadius: 6,
+                      background: `linear-gradient(135deg, ${style.bg} 55%, ${style.accent} 55%)`,
+                      border: '1px solid rgba(0,0,0,0.1)',
                       display: 'inline-block',
                     }}
                   />
-                  <strong style={{ fontSize: 13.5, color: 'var(--text)' }}>{meta.label}</strong>
+                  <strong style={{ fontSize: 13.5, color: 'var(--text)' }}>{style.label}</strong>
                 </div>
-                <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{meta.desc}</span>
+                <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{style.desc}</span>
               </button>
             );
           })}
@@ -108,7 +101,7 @@ export default function TemplatesPage() {
               <p style={{ fontSize: 13.5, color: 'var(--text-muted)' }}>{tpl.description}</p>
 
               <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-                Índice automático: <strong>{tpl.toc ? 'Sí' : 'No'}</strong> · Tema sugerido: <strong>{tpl.theme}</strong>
+                Índice automático: <strong>{tpl.toc ? 'Sí' : 'No'}</strong>
               </div>
 
               <div>
